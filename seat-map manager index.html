@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Study Library — 48 Seats, Join/Left Date Billing & Owner Portal</title>
+  <style>
+    :root {
+      --bg: #f4f6f9; --card: #ffffff; --ink: #17202a; --muted: #5d6d7e; --line: #dce1e7;
+      --free-bg: #e8f8f5; --free-b: #1abc9c;
+      --paid-bg: #eafaf1; --paid-b: #27ae60;
+      --pend-bg: #fef9e7; --pend-b: #f1c40f;
+      --due-bg: #fdedec; --due-b: #e74c3c;
+      --accent: #17202a;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--ink); }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    @media (max-width: 960px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    .kpis { display: grid; grid-template-columns: repeat(5, minmax(150px, 1fr)); gap: 10px; }
+    @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: #fafbfc; }
+    .kpi small { color: var(--muted); display: block; font-size: 12px; }
+    .kpi strong { font-size: 20px; display: block; margin-top: 4px; }
+    .seats-wrap { overflow-x: auto; }
+    .seats { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; min-width: 820px; }
+    .seat {
+      border: 2px solid var(--free-b); background: var(--free-bg); border-radius: 8px;
+      padding: 7px 4px; text-align: center; cursor: pointer; font-size: 11px;
+    }
+    .seat.paid { border-color: var(--paid-b); background: var(--paid-bg); }
+    .seat.pending { border-color: var(--pend-b); background: var(--pend-bg); }
+    .seat.due { border-color: var(--due-b); background: var(--due-bg); }
+    .seat.selected { outline: 3px solid var(--accent); }
+    .seat strong { display: block; font-size: 12px; }
+    .seat span { color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-top: 8px; }
+    input, select, button {
+      width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #cfd6df; font-size: 14px; margin-top: 4px;
+    }
+    button { background: var(--accent); color: #fff; border: none; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #eef2f6; color: var(--ink); }
+    button.danger { background: #c0392b; }
+    button.success { background: #1e8449; }
+    button.small { width: auto; padding: 6px 10px; font-size: 12px; margin-top: 0; }
+    .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border-bottom: 1px solid #e8edf2; padding: 9px 8px; text-align: left; vertical-align: middle; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-block; }
+    .badge.paid { background: #d5f5e3; color: #145a32; }
+    .badge.pending { background: #fcf3cf; color: #7d6608; }
+    .badge.due { background: #fadbd8; color: #78281f; }
+    .badge.left { background: #ebedef; color: #424949; }
+    .msg { font-size: 13px; margin-top: 8px; min-height: 18px; }
+    .hidden { display: none !important; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Header -->
+    <div class="card row">
+      <div>
+        <h2 style="margin:0">Study Library Portal (48 Seats · ₹600/mo)</h2>
+        <small id="headerMeta" style="color:var(--muted)">Please sign in as Owner or Student</small>
+      </div>
+      <div class="row" style="gap:8px">
+        <button id="syncFeesBtn" class="secondary small hidden">Sync All Fees</button>
+        <button id="exportCsvBtn" class="secondary small hidden">Export CSV</button>
+        <button id="logoutBtn" class="danger small hidden">Logout</button>
+      </div>
+    </div>
+
+    <!-- Login Card -->
+    <div id="loginCard" class="card" style="max-width:460px;margin:12px auto;width:100%">
+      <h3 style="margin-top:0">Login</h3>
+      <form id="loginForm">
+        <label>Login Role
+          <select id="loginRole">
+            <option value="owner">Owner (Full Access + Change Owner)</option>
+            <option value="student">Student (My Seat & Fee Records Only)</option>
+          </select>
+        </label>
+        <label>Mobile Number
+          <input id="loginPhone" required placeholder="Owner default: 9999999999" />
+        </label>
+        <label>Password
+          <input id="loginPassword" type="password" required placeholder="Owner default: owner123" />
+        </label>
+        <button type="submit" style="margin-top:14px">Sign In</button>
+        <button type="button" class="secondary" id="forgotBtn" style="margin-top:8px">Forgot Password (OTP)</button>
+        <div id="loginMsg" class="msg" style="color:#c0392b"></div>
+      </form>
+    </div>
+
+    <!-- Forgot Password Card -->
+    <div id="forgotCard" class="card hidden" style="max-width:460px;margin:12px auto;width:100%">
+      <h3 style="margin-top:0">Reset Password via OTP</h3>
+      <label>Account Role
+        <select id="fpRole">
+          <option value="student">Student</option>
+          <option value="owner">Owner</option>
+        </select>
+      </label>
+      <label>Registered Mobile Number
+        <input id="fpPhone" placeholder="e.g. 9876543210" />
+      </label>
+      <button type="button" id="sendOtpBtn" style="margin-top:10px">Send OTP</button>
+      <div id="fpOtpBox" class="hidden" style="margin-top:10px">
+        <label>Enter 6-Digit OTP <input id="fpOtp" maxlength="6" placeholder="6-digit code" /></label>
+        <label>New Password <input id="fpNewPass" type="password" placeholder="Enter new password" /></label>
+        <button type="button" class="success" id="resetPassBtn" style="margin-top:10px">Verify OTP & Set New Password</button>
+      </div>
+      <button type="button" class="secondary" id="backToLoginBtn" style="margin-top:8px">Back to Login</button>
+      <div id="fpMsg" class="msg"></div>
+    </div>
+
+    <!-- OWNER PORTAL -->
+    <div id="ownerPortal" class="hidden" style="display:grid;gap:16px">
+      <div class="kpis" id="ownerKpis"></div>
+
+      <!-- Seat Map -->
+      <div class="card">
+        <div class="row" style="margin-bottom:10px">
+          <div>
+            <h3 style="margin:0">Seat Map (1–48 from Right)</h3>
+            <small style="color:var(--muted)">Click any seat to assign, change dates, or mark fee paid</small>
+          </div>
+          <div class="tabs">
+            <button class="secondary small" onclick="setFilter('all')">All</button>
+            <button class="secondary small" onclick="setFilter('free')">Free</button>
+            <button class="secondary small" onclick="setFilter('paid')">Paid</button>
+            <button class="secondary small" onclick="setFilter('pending')">Pending</button>
+            <button class="secondary small" onclick="setFilter('due')">Due</button>
+          </div>
+        </div>
+        <div class="seats-wrap"><div id="seatGrid" class="seats"></div></div>
+      </div>
+
+      <!-- 3 Forms -->
+      <div class="grid-3">
+        <!-- Seat Assignment -->
+        <form id="seatForm" class="card">
+          <h3 style="margin-top:0" id="seatFormTitle">Seat #1 Assignment</h3>
+          <label>Seat Number (1–48)
+            <select id="seatSelect"></select>
+          </label>
+          <label>Active Student
+            <select id="seatStudentSelect"></select>
+          </label>
+          <label>Shift
+            <select id="seatShift">
+              <option value="morning">Morning</option>
+              <option value="evening">Evening</option>
+              <option value="night">Night</option>
+              <option value="full_day">Full Day</option>
+            </select>
+          </label>
+          <div class="grid-2" style="gap:8px">
+            <label>Join / Start Date <input type="date" id="seatFrom" required /></label>
+            <label>Monthly Fee (₹) <input type="number" id="seatFee" min="0" value="600" required /></label>
+          </div>
+          <div class="btns">
+            <button type="submit">Save & Update Fees</button>
+            <button type="button" class="success" id="markPaidBtn">Mark This Month Paid</button>
+          </div>
+          <button type="button" class="danger" id="releaseSeatBtn" style="margin-top:8px">Release Seat Only</button>
+          <div id="seatMsg" class="msg"></div>
+        </form>
+
+        <!-- Add Student -->
+        <form id="studentForm" class="card">
+          <h3 style="margin-top:0">Add Student Account</h3>
+          <label>Student Name <input id="stName" required placeholder="e.g. Priya Sharma" /></label>
+          <label>Mobile Number (Login ID) <input id="stPhone" required placeholder="e.g. 9876543210" /></label>
+          <label>Password <input id="stPassword" value="stud123" required /></label>
+          <div class="grid-2" style="gap:8px">
+            <label>Join Date <input type="date" id="stJoinDate" required /></label>
+            <label>Monthly Fee (₹) <input type="number" id="stFee" value="600" min="0" required /></label>
+          </div>
+          <button type="submit" style="margin-top:12px">Add Student & Auto-Generate Dues</button>
+          <div id="studentMsg" class="msg"></div>
+        </form>
+
+        <!-- Change Owner -->
+        <form id="ownerChangeForm" class="card">
+          <h3 style="margin-top:0">Change Owner (Owner Only)</h3>
+          <small style="color:var(--muted)">Only the logged-in Owner can update Owner name, mobile number, or password.</small>
+          <label>Current Owner Password (Confirm)
+            <input type="password" id="owCurrentPass" required placeholder="Enter current password" />
+          </label>
+          <label>New Owner Name <input id="owNewName" required /></label>
+          <label>New Owner Mobile Number <input id="owNewPhone" required /></label>
+          <label>New Owner Password (optional)
+            <input type="password" id="owNewPass" placeholder="Leave blank to keep current" />
+          </label>
+          <button type="submit" style="margin-top:12px">Change Owner</button>
+          <div id="ownerMsg" class="msg"></div>
+        </form>
+      </div>
+
+      <!-- Students List (Join Date / Left Date / Mark Left) -->
+      <div class="card">
+        <div class="row" style="margin-bottom:10px">
+          <div>
+            <h3 style="margin:0">Students — Join Date & Mark Left</h3>
+            <small style="color:var(--muted)">When a student is marked Left, their seat is released and no further monthly fees are charged after the Left Date.</small>
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Student</th><th>Mobile</th><th>Seat</th><th>Fee/mo</th>
+                <th>Join Date</th><th>Status / Left Date</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="studentsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Fee Records Table -->
+      <div class="card">
+        <div class="row" style="margin-bottom:10px">
+          <h3 style="margin:0">Fee Payment & Due Records (Auto-calculated from Join Date)</h3>
+          <select id="recordFilter" style="width:auto;margin-top:0">
+            <option value="all">Show All Records</option>
+            <option value="due">Due Only</option>
+            <option value="pending">Pending Only</option>
+            <option value="paid">Paid Only</option>
+          </select>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Seat</th><th>Student</th><th>Mobile</th><th>Month</th>
+                <th>Amount</th><th>Status</th><th>Paid On / Due Date</th><th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="recordsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- STUDENT PORTAL -->
+    <div id="studentPortal" class="hidden" style="display:grid;gap:16px">
+      <div class="card" id="studentSummaryCard"></div>
+      <div class="card">
+        <h3 style="margin-top:0">My Fee Payment & Due Records</h3>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th>Seat</th><th>Month</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+            <tbody id="myRecordsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "library_48_portal_v2";
+    const DEFAULT_FEE = 600;
+    let currentSession = null;
+    let selectedSeat = 1;
+    let seatFilter = "all";
+    let pendingOtp = null;
+
+    const todayStr = () => new Date().toISOString().slice(0, 10);
+    const currentMonthStr = () => todayStr().slice(0, 7);
+
+    // Returns array of "YYYY-MM" from startDateStr to endDateStr inclusive
+    function listMonths(startDateStr, endDateStr) {
+      if (!startDateStr || !endDateStr || endDateStr < startDateStr) return [];
+      const [sy, sm] = startDateStr.slice(0, 7).split("-").map(Number);
+      const [ey, em] = endDateStr.slice(0, 7).split("-").map(Number);
+      const out = [];
+      let y = sy, m = sm;
+      while (y < ey || (y === ey && m <= em)) {
+        out.push(`${y}-${String(m).padStart(2, "0")}`);
+        m++;
+        if (m > 12) { m = 1; y++; }
+      }
+      return out;
+    }
+
+    function defaultDB() {
+      const seats = {};
+      for (let i = 1; i <= 48; i++) {
+        seats[i] = { seat: i, studentPhone: null, shift: "morning", from: todayStr(), fee: DEFAULT_FEE, feeStatus: "free" };
+      }
+      return {
+        owner: { name: "Library Owner", phone: "9999999999", password: "owner123" },
+        students: [
+          { name: "Rohan Verma", phone: "9000011111", password: "stud123", seat: 1, fee: DEFAULT_FEE, joinDate: todayStr(), leftDate: null, active: true }
+        ],
+        records: [],
+        seats: (() => {
+          seats[1].studentPhone = "9000011111";
+          seats[1].from = todayStr();
+          return seats;
+        })()
+      };
+    }
+
+    let db = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") || defaultDB();
+    const saveDB = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+
+    // Auto-generate monthly fee records from Join Date up to Today (or Left Date)
+    // and remove any unpaid/due records strictly AFTER the student's Left Date.
+    function syncStudentBilling(st) {
+      const endLimit = (!st.active && st.leftDate) ? st.leftDate : todayStr();
+      const endMonth = endLimit.slice(0, 7);
+      const validMonths = listMonths(st.joinDate, endLimit);
+      const monthlyFee = Number(st.fee) || DEFAULT_FEE;
+
+      // Remove future UNPAID/DUE records strictly after leftDate month
+      if (!st.active && st.leftDate) {
+        db.records = db.records.filter(r =>
+          !(r.studentPhone === st.phone && r.status !== "paid" && r.month > endMonth)
+        );
+      }
+
+      // Ensure a record exists for every month between joinDate and endLimit
+      validMonths.forEach(month => {
+        const exists = db.records.find(r => r.studentPhone === st.phone && r.month === month);
+        if (!exists) {
+          const isCurrentMonth = month === currentMonthStr();
+          db.records.push({
+            id: `REC-${st.phone}-${month}`,
+            seat: st.seat || 0,
+            studentPhone: st.phone,
+            studentName: st.name,
+            month,
+            amount: monthlyFee,
+            status: isCurrentMonth ? "pending" : "due",
+            date: isCurrentMonth ? todayStr() : `${month}-10`
+          });
+        } else if (exists.status !== "paid") {
+          exists.seat = st.seat || exists.seat;
+          exists.amount = monthlyFee;
+          exists.studentName = st.name;
+        }
+      });
+
+      // Update seat status color if student has a seat
+      if (st.seat && db.seats[st.seat] && db.seats[st.seat].studentPhone === st.phone) {
+        syncSeatStatus(st.seat);
+      }
+    }
+
+    function syncAllStudents() {
+      db.students.forEach(syncStudentBilling);
+      for (let i = 1; i <= 48; i++) syncSeatStatus(i);
+      saveDB();
+    }
+
+    function syncSeatStatus(seatNum) {
+      const s = db.seats[seatNum];
+      if (!s || !s.studentPhone) { s.feeStatus = "free"; return; }
+      const recs = db.records.filter(r => r.studentPhone === s.studentPhone);
+      if (recs.some(r => r.status === "due")) s.feeStatus = "due";
+      else if (recs.some(r => r.status === "pending")) s.feeStatus = "pending";
+      else if (recs.some(r => r.status === "paid")) s.feeStatus = "paid";
+      else s.feeStatus = "pending";
+    }
+
+    function setMsg(el, text, ok = true) {
+      el.textContent = text;
+      el.style.color = ok ? "#1e8449" : "#c0392b";
+    }
+
+    // Init dropdowns and date inputs
+    for (let i = 1; i <= 48; i++) {
+      const opt = document.createElement("option");
+      opt.value = i; opt.textContent = `Seat ${i}`;
+      seatSelect.appendChild(opt);
+    }
+    stJoinDate.value = todayStr();
+    seatFrom.value = todayStr();
+
+    syncAllStudents();
+
+    // Login & Forgot Password (OTP)
+    loginForm.onsubmit = (e) => {
+      e.preventDefault();
+      const role = loginRole.value;
+      const phone = loginPhone.value.trim();
+      const password = loginPassword.value;
+      loginMsg.textContent = "";
+
+      if (role === "owner") {
+        if (phone !== db.owner.phone || password !== db.owner.password) {
+          loginMsg.textContent = "Invalid Owner mobile number or password.";
+          return;
+        }
+        currentSession = { role: "owner", phone };
+      } else {
+        const st = db.students.find(x => x.phone === phone && x.password === password);
+        if (!st) {
+          loginMsg.textContent = "Invalid Student mobile number or password.";
+          return;
+        }
+        currentSession = { role: "student", phone: st.phone };
+      }
+      renderApp();
+    };
+
+    forgotBtn.onclick = () => {
+      loginCard.classList.add("hidden");
+      forgotCard.classList.remove("hidden");
+      fpOtpBox.classList.add("hidden");
+      fpMsg.textContent = "";
+    };
+    backToLoginBtn.onclick = () => {
+      forgotCard.classList.add("hidden");
+      loginCard.classList.remove("hidden");
+    };
+    sendOtpBtn.onclick = () => {
+      const role = fpRole.value;
+      const phone = fpPhone.value.trim();
+      const exists = role === "owner" ? db.owner.phone === phone : db.students.some(s => s.phone === phone);
+      if (!exists) return setMsg(fpMsg, "Mobile number not found for this role.", false);
+      pendingOtp = {
+        role, phone,
+        code: String(Math.floor(100000 + Math.random() * 900000)),
+        expiresAt: Date.now() + 5 * 60 * 1000
+      };
+      fpOtpBox.classList.remove("hidden");
+      setMsg(fpMsg, `OTP for ${phone}: ${pendingOtp.code} (valid 5 mins)`, true);
+    };
+    resetPassBtn.onclick = () => {
+      if (!pendingOtp || Date.now() > pendingOtp.expiresAt) return setMsg(fpMsg, "OTP expired. Send again.", false);
+      if (fpOtp.value.trim() !== pendingOtp.code) return setMsg(fpMsg, "Invalid OTP.", false);
+      if (fpNewPass.value.length < 4) return setMsg(fpMsg, "Use at least 4 characters.", false);
+      if (pendingOtp.role === "owner") db.owner.password = fpNewPass.value;
+      else {
+        const st = db.students.find(s => s.phone === pendingOtp.phone);
+        if (st) st.password = fpNewPass.value;
+      }
+      saveDB();
+      pendingOtp = null;
+      fpOtp.value = ""; fpNewPass.value = "";
+      setMsg(fpMsg, "Password updated! Click Back to Login.", true);
+    };
+
+    logoutBtn.onclick = () => {
+      currentSession = null;
+      loginPassword.value = "";
+      renderApp();
+    };
+
+    syncFeesBtn.onclick = () => {
+      syncAllStudents();
+      renderOwner();
+    };
+
+    window.setFilter = (f) => { seatFilter = f; renderOwner(); };
+    recordFilter.onchange = () => renderOwner();
+
+    function renderApp() {
+      const loggedIn = Boolean(currentSession);
+      loginCard.classList.toggle("hidden", loggedIn);
+      forgotCard.classList.add("hidden");
+      logoutBtn.classList.toggle("hidden", !loggedIn);
+      syncFeesBtn.classList.toggle("hidden", !loggedIn || currentSession.role !== "owner");
+      exportCsvBtn.classList.toggle("hidden", !loggedIn || currentSession.role !== "owner");
+      ownerPortal.classList.toggle("hidden", !loggedIn || currentSession.role !== "owner");
+      studentPortal.classList.toggle("hidden", !loggedIn || currentSession.role !== "student");
+
+      if (!loggedIn) {
+        headerMeta.textContent = "Please sign in as Owner or Student";
+        return;
+      }
+      if (currentSession.role === "owner") {
+        headerMeta.textContent = `Owner: ${db.owner.name} (${db.owner.phone}) · Full Access`;
+        owNewName.value = db.owner.name;
+        owNewPhone.value = db.owner.phone;
+        renderOwner();
+      } else {
+        const st = db.students.find(x => x.phone === currentSession.phone);
+        headerMeta.textContent = `Student: ${st.name} (${st.phone}) · Personal View Only`;
+        renderStudent(st);
+      }
+    }
+
+    function renderOwner() {
+      const paidAmt = db.records.filter(r => r.status === "paid").reduce((a, b) => a + b.amount, 0);
+      const pendAmt = db.records.filter(r => r.status === "pending").reduce((a, b) => a + b.amount, 0);
+      const dueAmt = db.records.filter(r => r.status === "due").reduce((a, b) => a + b.amount, 0);
+      const assignedCount = Object.values(db.seats).filter(s => s.studentPhone).length;
+      const activeCount = db.students.filter(s => s.active).length;
+
+      ownerKpis.innerHTML = `
+        <div class="kpi"><small>Assigned Seats</small><strong>${assignedCount} / 48</strong></div>
+        <div class="kpi"><small>Fees Paid</small><strong style="color:#1e8449">₹${paidAmt}</strong></div>
+        <div class="kpi"><small>Fees Pending</small><strong style="color:#b7950b">₹${pendAmt}</strong></div>
+        <div class="kpi"><small>Fees Due</small><strong style="color:#c0392b">₹${dueAmt}</strong></div>
+        <div class="kpi"><small>Active / Total</small><strong>${activeCount} / ${db.students.length}</strong></div>
+      `;
+
+      // Seat Grid
+      seatGrid.innerHTML = "";
+      for (let n = 1; n <= 48; n++) {
+        const s = db.seats[n];
+        const st = db.students.find(x => x.phone === s.studentPhone);
+        const matches =
+          seatFilter === "all" ||
+          (seatFilter === "free" && !s.studentPhone) ||
+          s.feeStatus === seatFilter;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `seat ${s.feeStatus} ${n === selectedSeat ? "selected" : ""}`;
+        btn.style.opacity = matches ? "1" : "0.35";
+        btn.innerHTML = `<strong>#${n}</strong><span>${st ? st.name.split(" ")[0] : "Free"}</span>`;
+        btn.onclick = () => { selectedSeat = n; loadSeatForm(); renderOwner(); };
+        seatGrid.appendChild(btn);
+      }
+
+      // Active students dropdown
+      const activeStudents = db.students.filter(st => st.active);
+      seatStudentSelect.innerHTML = activeStudents.length
+        ? activeStudents.map(st => `<option value="${st.phone}">${st.name} (${st.phone})</option>`).join("")
+        : `<option value="">Add an active student first</option>`;
+
+      loadSeatForm();
+
+      // Students table (with Join Date edit + Mark Left / Rejoin)
+      studentsBody.innerHTML = db.students.map(st => `
+        <tr>
+          <td><strong>${st.name}</strong></td>
+          <td>${st.phone}</td>
+          <td>${st.seat ? "#" + st.seat : "—"}</td>
+          <td>₹${st.fee || DEFAULT_FEE}</td>
+          <td>
+            <input type="date" value="${st.joinDate}" style="width:140px;margin:0" onchange="updateJoinDate('${st.phone}', this.value)" />
+          </td>
+          <td>
+            ${st.active
+              ? `<span class="badge paid">ACTIVE</span>`
+              : `<span class="badge left">LEFT: ${st.leftDate}</span>`}
+          </td>
+          <td>
+            ${st.active
+              ? `<div class="row" style="gap:6px;flex-wrap:nowrap">
+                   <input type="date" id="left-${st.phone}" value="${todayStr()}" style="width:135px;margin:0" />
+                   <button class="danger small" onclick="markStudentLeft('${st.phone}')">Mark Left</button>
+                 </div>`
+              : `<button class="secondary small" onclick="rejoinStudent('${st.phone}')">Rejoin</button>`}
+          </td>
+        </tr>
+      `).join("");
+
+      // Fee records table
+      const rf = recordFilter.value;
+      const filteredRecords = db.records
+        .filter(r => rf === "all" || r.status === rf)
+        .slice()
+        .sort((a, b) => b.month.localeCompare(a.month) || a.seat - b.seat);
+
+      recordsBody.innerHTML = filteredRecords.map(r => `
+        <tr>
+          <td>${r.seat ? "#" + r.seat : "—"}</td>
+          <td>${r.studentName}</td>
+          <td>${r.studentPhone}</td>
+          <td>${r.month}</td>
+          <td>₹${r.amount}</td>
+          <td><span class="badge ${r.status}">${r.status.toUpperCase()}</span></td>
+          <td>${r.date}</td>
+          <td>
+            ${r.status === "paid"
+              ? `<button class="secondary small" onclick="setRecordStatus('${r.id}','pending')">Mark Pending</button>`
+              : `<button class="success small" onclick="setRecordStatus('${r.id}','paid')">Mark Paid</button>`}
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="8">No records match this filter.</td></tr>`;
+    }
+
+    function loadSeatForm() {
+      const s = db.seats[selectedSeat];
+      seatSelect.value = selectedSeat;
+      seatShift.value = s.shift;
+      seatFee.value = s.fee || DEFAULT_FEE;
+      const st = db.students.find(x => x.phone === s.studentPhone && x.active);
+      seatStudentSelect.value = st ? st.phone : (db.students.find(x => x.active)?.phone || "");
+      seatFrom.value = st ? st.joinDate : (s.from || todayStr());
+      seatFormTitle.textContent = `Seat #${selectedSeat} Assignment & Join Date`;
+    }
+
+    seatSelect.onchange = () => { selectedSeat = Number(seatSelect.value); loadSeatForm(); renderOwner(); };
+
+    seatForm.onsubmit = (e) => {
+      e.preventDefault();
+      const phone = seatStudentSelect.value;
+      if (!phone) return setMsg(seatMsg, "Add an active student first.", false);
+      const st = db.students.find(x => x.phone === phone);
+      if (!st) return;
+
+      // Clear previous seat held by this student
+      if (st.seat && st.seat !== selectedSeat && db.seats[st.seat]?.studentPhone === phone) {
+        db.seats[st.seat].studentPhone = null;
+        syncSeatStatus(st.seat);
+      }
+
+      const s = db.seats[selectedSeat];
+      s.studentPhone = phone;
+      s.shift = seatShift.value;
+      s.from = seatFrom.value;
+      s.fee = Number(seatFee.value) || DEFAULT_FEE;
+
+      st.seat = selectedSeat;
+      st.joinDate = seatFrom.value;
+      st.fee = s.fee;
+
+      syncStudentBilling(st);
+      saveDB();
+      setMsg(seatMsg, `Seat #${selectedSeat} saved. Fees auto-updated from ${st.joinDate} to today.`);
+      renderOwner();
+    };
+
+    markPaidBtn.onclick = () => {
+      const s = db.seats[selectedSeat];
+      if (!s.studentPhone) return setMsg(seatMsg, "Assign a student to this seat first.", false);
+      const month = currentMonthStr();
+      let rec = db.records.find(r => r.studentPhone === s.studentPhone && r.month === month);
+      if (!rec) {
+        const st = db.students.find(x => x.phone === s.studentPhone);
+        syncStudentBilling(st);
+        rec = db.records.find(r => r.studentPhone === s.studentPhone && r.month === month);
+      }
+      if (rec) {
+        rec.status = "paid";
+        rec.date = todayStr();
+        rec.amount = Number(seatFee.value) || DEFAULT_FEE;
+      }
+      syncSeatStatus(selectedSeat);
+      saveDB();
+      setMsg(seatMsg, `Marked ${month} PAID for Seat #${selectedSeat}.`);
+      renderOwner();
+    };
+
+    releaseSeatBtn.onclick = () => {
+      const s = db.seats[selectedSeat];
+      if (s.studentPhone) {
+        const st = db.students.find(x => x.phone === s.studentPhone);
+        if (st) st.seat = null;
+      }
+      s.studentPhone = null;
+      s.feeStatus = "free";
+      saveDB();
+      setMsg(seatMsg, `Seat #${selectedSeat} released.`);
+      renderOwner();
+    };
+
+    studentForm.onsubmit = (e) => {
+      e.preventDefault();
+      const name = stName.value.trim();
+      const phone = stPhone.value.trim();
+      const password = stPassword.value;
+      const joinDate = stJoinDate.value || todayStr();
+      const fee = Number(stFee.value) || DEFAULT_FEE;
+
+      if (db.students.some(x => x.phone === phone) || db.owner.phone === phone) {
+        return setMsg(studentMsg, "Mobile number already exists.", false);
+      }
+      const st = { name, phone, password, seat: null, fee, joinDate, leftDate: null, active: true };
+      db.students.push(st);
+      syncStudentBilling(st);
+      saveDB();
+      stName.value = ""; stPhone.value = "";
+      setMsg(studentMsg, `Added ${name}! Fees generated from ${joinDate} to today.`);
+      renderOwner();
+    };
+
+    window.updateJoinDate = (phone, newJoinDate) => {
+      const st = db.students.find(x => x.phone === phone);
+      if (!st || !newJoinDate) return;
+      st.joinDate = newJoinDate;
+      syncStudentBilling(st);
+      saveDB();
+      renderOwner();
+    };
+
+    window.markStudentLeft = (phone) => {
+      const st = db.students.find(x => x.phone === phone);
+      if (!st) return;
+      const leftInput = document.getElementById(`left-${phone}`);
+      const leftDate = (leftInput && leftInput.value) || todayStr();
+      if (leftDate < st.joinDate) {
+        alert("Left date cannot be earlier than Join Date.");
+        return;
+      }
+      st.active = false;
+      st.leftDate = leftDate;
+      if (st.seat && db.seats[st.seat]?.studentPhone === phone) {
+        db.seats[st.seat].studentPhone = null;
+        db.seats[st.seat].feeStatus = "free";
+      }
+      st.seat = null;
+      syncStudentBilling(st);
+      saveDB();
+      renderOwner();
+    };
+
+    window.rejoinStudent = (phone) => {
+      const st = db.students.find(x => x.phone === phone);
+      if (!st) return;
+      st.active = true;
+      st.leftDate = null;
+      syncStudentBilling(st);
+      saveDB();
+      renderOwner();
+    };
+
+    window.setRecordStatus = (id, status) => {
+      const r = db.records.find(x => x.id === id);
+      if (!r) return;
+      r.status = status;
+      r.date = todayStr();
+      const st = db.students.find(x => x.phone === r.studentPhone);
+      if (st && st.seat) syncSeatStatus(st.seat);
+      saveDB();
+      renderOwner();
+    };
+
+    ownerChangeForm.onsubmit = (e) => {
+      e.preventDefault();
+      if (currentSession?.role !== "owner") return setMsg(ownerMsg, "Only the Owner can change owner details.", false);
+      if (owCurrentPass.value !== db.owner.password) return setMsg(ownerMsg, "Current owner password is incorrect.", false);
+      const newPhone = owNewPhone.value.trim();
+      if (db.students.some(x => x.phone === newPhone)) return setMsg(ownerMsg, "That mobile number belongs to a student.", false);
+      db.owner.name = owNewName.value.trim();
+      db.owner.phone = newPhone;
+      if (owNewPass.value.trim()) db.owner.password = owNewPass.value.trim();
+      currentSession.phone = newPhone;
+      owCurrentPass.value = ""; owNewPass.value = "";
+      saveDB();
+      setMsg(ownerMsg, `Owner updated! Next login mobile: ${newPhone}`);
+      headerMeta.textContent = `Owner: ${db.owner.name} (${db.owner.phone}) · Full Access`;
+    };
+
+    exportCsvBtn.onclick = () => {
+      const rows = [["Seat", "Student", "Mobile", "Month", "Amount", "Status", "Date"]];
+      db.records.forEach(r => rows.push([r.seat || "", r.studentName, r.studentPhone, r.month, r.amount, r.status, r.date]));
+      const csv = rows.map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+      a.download = "library_fee_records.csv";
+      a.click();
+    };
+
+    function renderStudent(st) {
+      const myRecs = db.records.filter(r => r.studentPhone === st.phone).slice().sort((a, b) => b.month.localeCompare(a.month));
+      const paid = myRecs.filter(r => r.status === "paid").reduce((a, b) => a + b.amount, 0);
+      const dueOrPend = myRecs.filter(r => r.status !== "paid").reduce((a, b) => a + b.amount, 0);
+      studentSummaryCard.innerHTML = `
+        <div class="row">
+          <div>
+            <h3 style="margin:0">${st.name} ${st.active ? "" : `<span class="badge left">LEFT: ${st.leftDate}</span>`}</h3>
+            <small style="color:var(--muted)">Mobile: ${st.phone} · Join Date: ${st.joinDate} · Seat: <strong>${st.seat ? "#" + st.seat : "None"}</strong></small>
+          </div>
+          <div class="row" style="gap:10px">
+            <span class="badge paid">Paid: ₹${paid}</span>
+            <span class="badge due">Pending / Due: ₹${dueOrPend}</span>
+          </div>
+        </div>
+      `;
+      myRecordsBody.innerHTML = myRecs.map(r => `
+        <tr>
+          <td>${r.seat ? "#" + r.seat : "—"}</td>
+          <td>${r.month}</td>
+          <td>₹${r.amount}</td>
+          <td><span class="badge ${r.status}">${r.status.toUpperCase()}</span></td>
+          <td>${r.date}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="5">No fee records yet.</td></tr>`;
+    }
+
+    renderApp();
+  </script>
+</body>
+</html>
